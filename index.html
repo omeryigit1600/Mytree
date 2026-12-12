@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mytree</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--gece:#1d2a52;--kar:#f4f8ff;--kurdele:#d83a4e;--yildiz:#ffd166}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(#0c1433,var(--gece) 55%,#33477f) fixed;color:var(--kar);font-family:'Baloo 2',system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto;padding:16px}
+h1{margin:4px 0;font-size:2rem;line-height:1.2}p{margin:4px 0}
+svg{width:100%;display:block}
+.sus{cursor:pointer}.sus:focus-visible circle{stroke:var(--kurdele);stroke-width:4}
+.sus text{text-anchor:middle}
+button,.btn{font:600 1.05rem 'Baloo 2',system-ui,sans-serif;border:0;border-radius:99px;padding:10px 20px;margin:4px;background:var(--kurdele);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.ikincil{background:#ffffff22}
+dialog{border:0;border-radius:20px;width:min(92vw,380px);padding:20px;background:var(--kar);color:var(--gece);text-align:center}
+dialog::backdrop{background:#0b1230cc}
+input,textarea{width:100%;font:1rem 'Baloo 2',system-ui,sans-serif;padding:10px;margin:6px 0;border:2px solid #c7d2ee;border-radius:12px}
+dialog .ikincil{background:#7b86a8}
+.ikonlar label{font-size:1.7rem;cursor:pointer;display:inline-block;padding:2px 5px;border-radius:10px}
+.ikonlar input{position:absolute;opacity:0;width:1px}
+.ikonlar label:has(:checked){background:var(--yildiz)}
+.ikonlar label:has(:focus-visible){outline:2px solid var(--kurdele)}
+#mesajGoster{white-space:pre-wrap;overflow-wrap:anywhere}
+h1{animation:isilti 2.5s ease-in-out infinite}
+@keyframes isilti{50%{text-shadow:0 0 16px var(--yildiz)}}
+#sayac{color:var(--yildiz);font-weight:800}
+.isik{animation:yan 1.4s ease-in-out infinite}@keyframes yan{50%{opacity:.2}}
+.yildiz{animation:parla 1.8s ease-in-out infinite}@keyframes parla{50%{filter:drop-shadow(0 0 14px var(--yildiz))}}
+.sus{transform-box:fill-box;transform-origin:50% 0;animation:salla 3s ease-in-out infinite}@keyframes salla{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+#gok{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.noel{position:fixed;left:0;pointer-events:none;z-index:6}
+.noel svg,.noel img{width:min(72vw,280px);height:auto;display:block}
+#muzik{position:fixed;right:10px;bottom:10px;z-index:7;padding:8px 14px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gok" aria-hidden="true"></canvas>
+<button id="muzik" aria-label="Müziği aç veya kapat">🔇</button>
+<main>
+  <h1 id="baslik">mytree</h1>
+  <p id="sayac"></p>
+  <p id="durum" role="status">Yükleniyor…</p>
+  <svg viewBox="0 0 360 440" aria-label="Yılbaşı ağacı">
+    <rect x="158" y="385" width="44" height="40" rx="6" fill="#8a5a3b"/>
+    <path d="M180 190 325 380Q180 420 35 380Z" fill="#1c6e52"/>
+    <path d="M180 110 285 275Q180 310 75 275Z" fill="#23825f"/>
+    <path d="M180 45 250 170Q180 200 110 170Z" fill="#2a9670"/>
+    <path d="m180 14 9 20 22 2-17 15 5 22-19-12-19 12 5-22-17-15 22-2z" fill="#ffd166" class="yildiz"/>
+    <ellipse cx="180" cy="432" rx="170" ry="14" fill="#f4f8ff"/>
+    <g id="susler"></g>
+  </svg>
+  <div id="sayfalar" hidden><button class="ikincil" id="geri" aria-label="Önceki sayfa">‹</button><span id="no"></span><button class="ikincil" id="ileri" aria-label="Sonraki sayfa">›</button></div>
+  <div id="eylemler"></div>
+</main>
+<dialog id="pencere"></dialog>
+
+<script>
+// Telefonda konsol olmadığı için hataları ekranda göster
+const goster_hata = x => document.getElementById('durum').textContent = 'Hata: ' + (x?.code || x?.message || x);
+addEventListener('error', e => goster_hata(e.error || e.message));
+addEventListener('unhandledrejection', e => goster_hata(e.reason));
+</script>
+<script type="module">
+// 1) Firebase web uygulaması ayarları
+const firebaseConfig = {
+  apiKey: "AIzaSyAeAJlKSRfs7uPV_oZFEOc4faNcF7cpK90",
+  authDomain: "mytree-92d7b.firebaseapp.com",
+  projectId: "mytree-92d7b",
+  storageBucket: "mytree-92d7b.firebasestorage.app",
+  messagingSenderId: "583028674361",
+  appId: "1:583028674361:web:0a2e578637a062bc69a2e8",
+  measurementId: "G-3TD04KPQN4"
+};
+// 2) Notların açılacağı an (değiştirirsen firestore.rules içindekini de değiştir)
+const ACILIS = new Date("2026-12-31T00:00:00+03:00");
+
+const IKONLAR = ['🎁','⭐','🔔','🍬','⛄','🦌','🧦','🍪'];
+const YERLER = [[180,108],[154,152],[206,158],[180,200],[132,248],[228,250],[180,278],[118,320],[240,322],[182,345],[84,365],[278,368]];
+const $ = id => document.getElementById(id);
+const durum = t => $('durum').textContent = t;
+
+if (!firebaseConfig.projectId) { durum('Kurulum gerekli: index.html içine Firebase ayarını ekle.'); throw new Error('config'); }
+
+const kok = "https://www.gstatic.com/firebasejs/13.5.0/firebase-";
+const [{initializeApp}, A, F] = await Promise.all(['app','auth','firestore'].map(m => import(kok + m + '.js')));
+const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
+// Analytics engellenirse (reklam engelleyici vb.) uygulama yine çalışır
+import(kok + 'analytics.js').then(m => m.getAnalytics(app)).catch(() => {});
+
+const agacId = new URLSearchParams(location.search).get('t');
+let ben = null, susler = [], sayfa = 0, dinliyor = false;
+const sahip = () => ben?.uid === agacId;
+const hata = e => { console.error(e); durum('Hata: ' + (e.code || e.message)); };
+
+function dugme(yazi, is, sinif='') {
+  const b = document.createElement('button');
+  b.textContent = yazi; b.className = sinif; b.onclick = () => Promise.resolve(is()).catch(hata);
+  $('eylemler').append(b);
+}
+function pencere(html) {
+  const d = $('pencere');
+  d.innerHTML = html + '<button type="button" class="ikincil kapat">Kapat</button>';
+  d.querySelector('.kapat').onclick = () => d.close();
+  d.showModal();
+  return d;
+}
+
+function ciz() {
+  const toplam = Math.max(1, Math.ceil(susler.length / YERLER.length));
+  sayfa = Math.min(sayfa, toplam - 1);
+  $('susler').replaceChildren(...susler.slice(sayfa*12, sayfa*12+12).map((s, i) => {
+    const [x, y] = YERLER[i];
+    const ns = 'http://www.w3.org/2000/svg';
+    const el = (ad, oz, yazi='') => { const e = document.createElementNS(ns, ad); for (const k in oz) e.setAttribute(k, oz[k]); e.textContent = yazi; return e; };
+    const g = el('g', {class:'sus', tabindex:0, role:'button', 'aria-label':s.from + ' tarafından not'});
+    g.append(el('circle', {cx:x, cy:y, r:18, fill:'#f4f8ff'}),
+      el('text', {x, y:y+7, 'font-size':21}, s.icon),
+      el('text', {x, y:y+30, 'font-size':11, fill:'#fff', stroke:'#1d2a52', 'stroke-width':3, 'paint-order':'stroke'}, s.from.slice(0,10)));
+    g.onclick = () => oku(s).catch(hata);
+    g.onkeydown = e => { if (e.key === 'Enter') g.onclick(); };
+    return g;
+  }));
+  $('sayfalar').hidden = toplam < 2;
+  $('no').textContent = `${sayfa+1} / ${toplam}`;
+  const gun = Math.ceil((ACILIS - Date.now()) / 864e5);
+  durum(`${susler.length} not asıldı. ` + (gun > 0 ? `Notlar ${gun} gün sonra açılacak.` : 'Notlar açıldı!'));
+}
+$('geri').onclick = () => { sayfa = Math.max(0, sayfa-1); ciz(); };
+$('ileri').onclick = () => { sayfa++; ciz(); };
+
+async function oku(s) {
+  let metin = 'Bu notu yalnızca ağacın sahibi okuyabilir.';
+  if (sahip()) {
+    if (Date.now() < ACILIS) metin = 'Sabret! Bu not ' + ACILIS.toLocaleDateString('tr-TR', {day:'numeric', month:'long'}) + ' günü açılacak.';
+    else metin = (await F.getDoc(F.doc(db,'trees',agacId,'notes',s.id))).data()?.message ?? 'Not bulunamadı.';
+  }
+  const d = pencere('<h2></h2><p id="mesajGoster"></p>');
+  d.querySelector('h2').textContent = `${s.icon} ${s.from}`;
+  $('mesajGoster').textContent = metin;
+}
+
+function notBirak() {
+  const d = pencere(`<form><h2>Ağaca not as</h2>
+    <div class="ikonlar">${IKONLAR.map((k,i) => `<label><input type="radio" name="icon" value="${k}" ${i?'':'checked'}>${k}</label>`).join('')}</div>
+    <input name="from" placeholder="Adın" maxlength="20" required>
+    <textarea name="message" rows="4" placeholder="Yeni yıl dileğin" maxlength="500" required></textarea>
+    <button>Notu as</button></form>`);
+  const form = d.querySelector('form');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(form)), btn = form.querySelector('button');
+    if (!v.from.trim() || !v.message.trim()) return;
+    btn.disabled = true;
+    try {
+      const sus = F.doc(F.collection(db,'trees',agacId,'ornaments')), toplu = F.writeBatch(db);
+      toplu.set(sus, {from:v.from.trim(), icon:v.icon, createdAt:F.serverTimestamp()});
+      toplu.set(F.doc(db,'trees',agacId,'notes',sus.id), {message:v.message.trim()});
+      await toplu.commit();
+      d.close();
+      window.kutla?.();
+    } catch (err) { console.error(err); btn.disabled = false; btn.textContent = 'Asılamadı: ' + (err.code || err.message); }
+  };
+}
+
+function agacKur() {
+  const d = pencere('<form><h2>Ağacında hangi ad yazsın?</h2><input maxlength="30" required><button>Ağacımı kur</button></form>');
+  d.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const name = d.querySelector('input').value.trim();
+    if (!name) return;
+    try { await F.setDoc(F.doc(db,'trees',ben.uid), {name}); location.search = '?t=' + ben.uid; }
+    catch (err) { d.close(); hata(err); }
+  };
+}
+
+const girisYap = () => A.signInWithPopup(auth, new A.GoogleAuthProvider());
+
+async function goster() {
+  $('eylemler').replaceChildren();
+  if (!agacId) {
+    if (!ben) { durum('Ağacını kur, bağlantını paylaş, notları yılbaşında oku.'); return dugme('Google ile ağacını kur', girisYap); }
+    if ((await F.getDoc(F.doc(db,'trees',ben.uid))).exists()) return location.replace('?t=' + ben.uid);
+    durum('Son bir adım kaldı.'); return dugme('Ağacıma ad ver', agacKur);
+  }
+  const agac = await F.getDoc(F.doc(db,'trees',agacId));
+  if (!agac.exists()) return durum('Bu ağaç bulunamadı. Bağlantıyı kontrol et.');
+  $('baslik').textContent = agac.data().name + ' için dilek ağacı';
+  $('eylemler').replaceChildren();
+  if (sahip()) {
+    dugme('Bağlantıyı paylaş', async () => {
+      if (navigator.share) return navigator.share({url:location.href}).catch(() => {});
+      await navigator.clipboard.writeText(location.href); durum('Bağlantı kopyalandı.');
+    });
+    dugme('Çıkış yap', () => A.signOut(auth), 'ikincil');
+  } else {
+    dugme('Not bırak', notBirak);
+    const a = document.createElement('a');
+    a.href = location.pathname; a.className = 'btn ikincil'; a.textContent = 'Kendi ağacını kur';
+    $('eylemler').append(a);
+  }
+  if (!dinliyor) {
+    dinliyor = true;
+    F.onSnapshot(F.query(F.collection(db,'trees',agacId,'ornaments'), F.orderBy('createdAt')),
+      s => { susler = s.docs.map(d => ({id:d.id, ...d.data()})); ciz(); }, hata);
+  } else ciz();
+}
+A.onAuthStateChanged(auth, u => { ben = u; goster().catch(hata); });
+</script>
+<script>
+(() => {
+const $ = id => document.getElementById(id), rast = (a,b) => a + Math.random()*(b-a);
+const sakin = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RENK = ['#ff5d73','#ffd166','#5ee6a8','#6ec8ff','#ff9be8'];
+
+// Ağaç ışıkları
+const ISIK = [[150,130],[170,138],[192,140],[212,134],[125,230],[148,240],[172,246],[196,248],[220,244],[238,234],[80,335],[108,345],[138,352],[168,356],[200,356],[230,352],[258,344],[282,334]];
+$('susler').insertAdjacentHTML('beforebegin', ISIK.map(([x,y],i) => `<circle class="isik" cx="${x}" cy="${y}" r="4.5" fill="${RENK[i%5]}" style="animation-delay:-${(i%5)*.3}s"/>`).join(''));
+
+// Yeni yıl sayacı
+const YILBASI = new Date('2027-01-01T00:00:00+03:00');
+const say = () => {
+  let t = Math.floor((YILBASI - Date.now())/1000);
+  $('sayac').textContent = t <= 0 ? '🎉 Mutlu Yıllar! 🎉' : `🎄 Yeni yıla ${Math.floor(t/86400)} gün ${Math.floor(t/3600)%24} sa ${Math.floor(t/60)%60} dk ${t%60} sn`;
+};
+say(); setInterval(say, 1000);
+
+// Kar ve havai fişek
+const c = $('gok'), g = c.getContext('2d');
+let W, H, parca = [], son = 0;
+const boyut = () => { const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight; c.width = W*d; c.height = H*d; g.setTransform(d,0,0,d,0,0); };
+boyut(); addEventListener('resize', boyut);
+const kar = Array.from({length:90}, () => ({x:rast(0,W), y:rast(0,H), r:rast(1,3.2), f:rast(0,6)}));
+function patlat() {
+  const x = rast(.15,.85)*W, y = rast(.08,.4)*H, renk = RENK[Math.floor(rast(0,5))];
+  for (let i=0; i<40; i++) { const a = i/40*6.283, h = rast(1,3.5); parca.push({x, y, vx:Math.cos(a)*h, vy:Math.sin(a)*h, omur:1, renk}); }
+}
+window.kutla = () => { if (!sakin) [0,300,600].forEach(ms => setTimeout(patlat, ms)); };
+function kare(t) {
+  const dt = Math.min((t - son)/16.7, 3) || 1; son = t;
+  g.clearRect(0,0,W,H); g.fillStyle = '#fff';
+  for (const k of kar) {
+    k.y += k.r*.4*dt; k.f += .02*dt; k.x += Math.sin(k.f)*.4*dt;
+    if (k.y > H) { k.y = -5; k.x = rast(0,W); }
+    g.beginPath(); g.arc(k.x,k.y,k.r,0,6.283); g.fill();
+  }
+  parca = parca.filter(p => p.omur > 0);
+  for (const p of parca) {
+    p.x += p.vx*dt; p.y += p.vy*dt; p.vy += .03*dt; p.omur -= .015*dt;
+    g.globalAlpha = Math.max(p.omur,0); g.fillStyle = p.renk; g.fillRect(p.x,p.y,3,3);
+  }
+  g.globalAlpha = 1;
+  requestAnimationFrame(kare);
+}
+
+// Noel Baba ve kızağı (klasöre noel.png yüklenirse o kullanılır)
+const CIZIM = `<svg viewBox="-6 0 266 90">
+<defs><g id="geyik"><path d="M14 52v20M22 54v18M40 54v18M48 52v20" stroke="#7a4a2b" stroke-width="4" stroke-linecap="round"/><ellipse cx="31" cy="48" rx="21" ry="11" fill="#b0743f"/><path d="M17 46 10 30" stroke="#b0743f" stroke-width="9" stroke-linecap="round"/><ellipse cx="8" cy="28" rx="9" ry="7" fill="#b0743f"/><path d="M10 22 6 8M8 15 1 12M13 22 20 9M17 15 25 14" stroke="#e8c58f" stroke-width="2.5" stroke-linecap="round"/><circle cx="7" cy="26" r="1.6" fill="#222"/></g></defs>
+<path d="M12 36Q90 66 176 50" stroke="#ffd166" stroke-width="1.5" fill="none"/>
+<use href="#geyik"/><use href="#geyik" x="66"/><circle cx="0" cy="30" r="3.5" fill="#ff3b4e"/>
+<circle cx="229" cy="38" r="17" fill="#2f8f5b"/><ellipse cx="197" cy="43" rx="15" ry="18" fill="#e0344b"/><path d="M190 42 173 50" stroke="#e0344b" stroke-width="7" stroke-linecap="round"/>
+<circle cx="192" cy="22" r="9" fill="#f6c7a4"/><path d="M182 24q2 21 14 18t8-18q-11 8-22 0" fill="#fff"/><circle cx="188" cy="21" r="1.4" fill="#222"/>
+<path d="M182 16q8-20 24-6l9 11-13-5z" fill="#e0344b"/><rect x="181" y="12" width="22" height="5" rx="2.5" fill="#fff"/><circle cx="215" cy="21" r="4" fill="#fff"/>
+<path d="M160 46q4 12 22 12h44q18 0 22-22 9 8 4 24-6 18-24 18h-46q-20-4-22-32z" fill="#b3263a"/>
+<path d="M152 68q0 18 22 18h62q16 0 14-14M182 78v8M222 78v8" stroke="#ffd166" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>`;
+const resim = new Image(); resim.src = 'noel.png'; resim.alt = '';
+function ucur() {
+  if (document.hidden) return;
+  const e = document.createElement('div'), saga = Math.random() < .5, ayna = saga ? ' scaleX(-1)' : '';
+  e.className = 'noel'; e.setAttribute('aria-hidden','true');
+  if (resim.naturalWidth) e.append(resim.cloneNode()); else e.innerHTML = CIZIM;
+  e.style.top = rast(3,30) + 'vh';
+  const bas = saga ? '-100%' : '100vw', bit = saga ? '100vw' : '-100%';
+  document.body.append(e);
+  e.animate([{transform:`translate(${bas},0)${ayna}`}, {transform:`translate(${saga?'35vw':'25vw'},-30px)${ayna}`}, {transform:`translate(${bit},10px)${ayna}`}], {duration:7000}).onfinish = () => e.remove();
+}
+if (!sakin) {
+  requestAnimationFrame(kare);
+  setInterval(() => { if (!document.hidden) patlat(); }, 5000);
+  const sira = () => setTimeout(() => { ucur(); sira(); }, rast(9000,20000));
+  setTimeout(ucur, 1500); sira();
+}
+
+// Müzik: Jingle Bells (1857, kamu malı), tarayıcıda üretilir
+const NOTA = {C:523, D:587, E:659, F:698, G:784};
+const MELODI = 'E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 G1 G1 F1 D1 C4 -4'.split(' ').map(n => [NOTA[n[0]], +n.slice(1)]);
+let ac, sira_no = 0, zaman = 0, acik = false;
+function can(f, t) {
+  [[f,.09],[f*2,.025]].forEach(([hz,ses]) => {
+    const o = ac.createOscillator(), k = ac.createGain();
+    o.frequency.value = hz;
+    k.gain.setValueAtTime(ses, t); k.gain.exponentialRampToValueAtTime(.001, t+.6);
+    o.connect(k).connect(ac.destination); o.start(t); o.stop(t+.6);
+  });
+}
+function planla() {
+  while (zaman < ac.currentTime + .5) {
+    const [f, v] = MELODI[sira_no++ % MELODI.length];
+    if (f) can(f, zaman);
+    zaman += v*.27;
+  }
+}
+function muzik(ac_mi) {
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); zaman = ac.currentTime + .1; setInterval(planla, 200); }
+  acik = ac_mi; acik ? ac.resume() : ac.suspend();
+  $('muzik').textContent = acik ? '🔊' : '🔇';
+}
+// İzin varsa hemen çalar; tarayıcı engellerse ilk dokunuşta başlar
+let ilk = true;
+$('muzik').onclick = () => { ilk = false; muzik(ac.state !== 'running'); };
+addEventListener('pointerup', e => { if (ilk && e.target !== $('muzik')) { ilk = false; muzik(true); } });
+muzik(true);
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : acik && ac.resume(); });
+})();
+</script>
+</body>
+</html>
